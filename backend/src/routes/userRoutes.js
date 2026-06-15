@@ -1,0 +1,46 @@
+import { Router } from 'express';
+import bcrypt from 'bcryptjs';
+import { query } from '../db.js';
+import { authRequired, adminOnly } from '../auth.js';
+
+const router = Router();
+
+// GET /api/users  (admin) — list users to assign quizzes to
+router.get('/', authRequired, adminOnly, async (_req, res) => {
+  const { rows } = await query(
+    `SELECT id, username, email, role
+     FROM users
+     ORDER BY role DESC, username ASC`
+  );
+  res.json({ users: rows });
+});
+
+// POST /api/users  (admin) — create a new user or admin account
+router.post('/', authRequired, adminOnly, async (req, res) => {
+  const { username, email, password, role } = req.body || {};
+  if (!username || !username.trim() || !password) {
+    return res.status(400).json({ error: 'username and password are required' });
+  }
+  if (password.length < 6) {
+    return res.status(400).json({ error: 'password must be at least 6 characters' });
+  }
+  const safeRole = role === 'admin' ? 'admin' : 'user';
+  try {
+    const hash = await bcrypt.hash(password, 10);
+    const { rows } = await query(
+      `INSERT INTO users (username, email, password_hash, role)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, username, email, role`,
+      [username.trim(), email || null, hash, safeRole]
+    );
+    res.status(201).json({ user: rows[0] });
+  } catch (err) {
+    if (err.code === '23505') {
+      return res.status(409).json({ error: 'username or email already taken' });
+    }
+    console.error(err);
+    res.status(500).json({ error: 'Failed to create user' });
+  }
+});
+
+export default router;

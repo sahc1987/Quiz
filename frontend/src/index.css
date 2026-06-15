@@ -1,0 +1,101 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply font-sans text-slate-800 antialiased;
+    min-height: 100vh;
+    background-color: #faf5ff;
+    background-image:
+      radial-gradient(1100px 560px at 8% -10%, #ede9fe 0%, transparent 55%),
+      radial-gradient(1000px 520px at 100% 0%, #fce7f3 0%, transparent 52%),
+      radial-gradient(900px 620px at 50% 118%, #cffafe 0%, transparent 55%);
+    background-attachment: fixed;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-display;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5
+      text-sm font-bold transition-all duration-150 active:scale-95
+      disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
+  }
+  .btn-primary {
+    @apply btn bg-gradient-to-r from-brand-600 to-accent-500 text-white shadow-pop
+      hover:-translate-y-0.5 hover:brightness-110 disabled:hover:translate-y-0;
+  }
+  .btn-secondary {
+    @apply btn border-2 border-brand-200 bg-white/80 text-brand-700
+      hover:border-brand-300 hover:bg-brand-50;
+  }
+  .btn-danger {
+    @apply btn bg-gradient-to-r from-rose-500 to-red-500 text-white shadow-pop
+      hover:-translate-y-0.5 hover:brightness-110 disabled:hover:translate-y-0;
+  }
+  .input {
+    @apply w-full rounded-xl border-2 border-slate-200 bg-white px-3.5 py-2.5
+      text-sm outline-none transition focus:border-brand-400 focus:ring-4
+      focus:ring-brand-100;
+  }
+  .card {
+    @apply rounded-3xl border border-white/70 bg-white/80 p-6 shadow-card
+      backdrop-blur-sm;
+  }
+  .label {
+    @apply mb-1.5 block text-sm font-bold text-slate-600;
+  }
+  .badge {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold;
+  }
+  .badge-green {
+    @apply badge bg-emerald-100 text-emerald-700;
+  }
+  .badge-amber {
+    @apply badge bg-amber-100 text-amber-700;
+  }
+  .badge-red {
+    @apply badge bg-rose-100 text-rose-700;
+  }
+  .badge-brand {
+    @apply badge bg-brand-100 text-brand-700;
+  }
+  .badge-slate {
+    @apply badge bg-slate-100 text-slate-600;
+  }
+  .page-title {
+    @apply bg-gradient-to-r from-brand-600 to-accent-500 bg-clip-text text-2xl
+      font-extrabold text-transparent;
+  }
+  /* circular index badge, e.g. A B C or 1 2 3 */
+  .index-chip {
+    @apply flex h-7 w-7 shrink-0 items-center justify-center rounded-full
+      text-sm font-extrabold;
+  }
+  /* a selectable option/row card with a visually-hidden but focusable input */
+  .select-card {
+    @apply cursor-pointer transition-all
+      focus-within:ring-4 focus-within:ring-brand-200;
+  }
+  .skeleton {
+    @apply animate-pulse rounded-2xl bg-slate-200/70;
+  }
+}
+
+/* Respect users who prefer reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,52 @@
+# Runs the full quiz stack: PostgreSQL + backend API + frontend (nginx).
+#
+#   docker compose up --build
+#
+# Then open http://localhost:8080
+# (the backend auto-creates the schema and seeds demo data on first boot).
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: quizapp
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d quizapp']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    ports:
+      - '5432:5432' # exposed for convenience; remove if not needed
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/quizapp
+      JWT_SECRET: change-me-in-production
+      PORT: '4000'
+      CORS_ORIGIN: http://localhost:8080
+    # Apply schema + seed demo data, then start the API.
+    command: sh -c "node src/setup-db.js && node src/seed.js && node src/index.js"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - '4000:4000'
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Empty => the app uses relative /api URLs, proxied by nginx to backend.
+        VITE_API_URL: ''
+    depends_on:
+      - backend
+    ports:
+      - '8080:80'
+
+volumes:
+  pgdata:
