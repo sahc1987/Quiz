@@ -1,22 +1,29 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
-import { useAuth } from './auth';
-import Layout from './components/Layout';
-import LoginPage from './pages/LoginPage';
-import DashboardPage from './pages/DashboardPage';
-import TakeQuizPage from './pages/TakeQuizPage';
-import HistoryPage from './pages/HistoryPage';
-import AdminQuizzesPage from './pages/AdminQuizzesPage';
-import QuizEditorPage from './pages/QuizEditorPage';
-import AssignQuizPage from './pages/AssignQuizPage';
-import type { ReactNode } from 'react';
+import { Navigate, Route, Routes } from "react-router-dom";
+import { useAuth } from "./auth";
+import Layout from "./components/Layout";
+import LoginPage from "./pages/LoginPage";
+import DashboardPage from "./pages/DashboardPage";
+import TakeQuizPage from "./pages/TakeQuizPage";
+import HistoryPage from "./pages/HistoryPage";
+import AdminQuizzesPage from "./pages/AdminQuizzesPage";
+import AdminUsersPage from "./pages/AdminUsersPage";
+import QuizEditorPage from "./pages/QuizEditorPage";
+import AssignQuizPage from "./pages/AssignQuizPage";
+import type { ReactNode } from "react";
 
-function Protected({ children, adminOnly }: { children: ReactNode; adminOnly?: boolean }) {
+function Protected({
+  children,
+  adminOnly,
+}: {
+  children: ReactNode;
+  adminOnly?: boolean;
+}) {
   const { user, loading } = useAuth();
   if (loading) {
     return <div className="p-10 text-center text-slate-500">Loading…</div>;
   }
   if (!user) return <Navigate to="/login" replace />;
-  if (adminOnly && user.role !== 'admin') return <Navigate to="/" replace />;
+  if (adminOnly && user.role !== "admin") return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 
@@ -39,6 +46,22 @@ export default function App() {
           element={
             <Protected adminOnly>
               <AdminQuizzesPage />
+            </Protected>
+          }
+        />
+        <Route
+          path="/admin/quizzes"
+          element={
+            <Protected adminOnly>
+              <AdminQuizzesPage />
+            </Protected>
+          }
+        />
+        <Route
+          path="/admin/users"
+          element={
+            <Protected adminOnly>
+              <AdminUsersPage />
             </Protected>
           }
         />
