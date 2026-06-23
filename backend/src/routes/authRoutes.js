@@ -2,12 +2,13 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { query } from '../db.js';
 import { signToken, authRequired } from '../auth.js';
+import { asyncHandler } from '../utils.js';
 
 const router = Router();
 
-// POST /api/auth/register  { username, email?, password, role? }
+// POST /api/auth/register  { username, email?, password }
 // Self-registration always creates a regular user. Admins are seeded.
-router.post('/register', async (req, res) => {
+router.post('/register', asyncHandler(async (req, res) => {
   const { username, email, password } = req.body || {};
   if (!username || !password) {
     return res.status(400).json({ error: 'username and password are required' });
@@ -32,10 +33,10 @@ router.post('/register', async (req, res) => {
     console.error(err);
     res.status(500).json({ error: 'Registration failed' });
   }
-});
+}));
 
 // POST /api/auth/login  { username, password }
-router.post('/login', async (req, res) => {
+router.post('/login', asyncHandler(async (req, res) => {
   const { username, password } = req.body || {};
   if (!username || !password) {
     return res.status(400).json({ error: 'username and password are required' });
@@ -56,16 +57,16 @@ router.post('/login', async (req, res) => {
     console.error(err);
     res.status(500).json({ error: 'Login failed' });
   }
-});
+}));
 
 // GET /api/auth/me
-router.get('/me', authRequired, async (req, res) => {
+router.get('/me', authRequired, asyncHandler(async (req, res) => {
   const { rows } = await query(
     'SELECT id, username, email, role FROM users WHERE id = $1',
     [req.user.id]
   );
   if (!rows[0]) return res.status(404).json({ error: 'User not found' });
   res.json({ user: rows[0] });
-});
+}));
 
 export default router;

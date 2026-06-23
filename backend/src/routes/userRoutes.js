@@ -2,23 +2,24 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { query } from '../db.js';
 import { authRequired, adminOnly } from '../auth.js';
+import { asyncHandler, parseIntId } from '../utils.js';
 
 const router = Router();
 
 // GET /api/users  (admin) — list users to assign quizzes to
-router.get('/', authRequired, adminOnly, async (_req, res) => {
+router.get('/', authRequired, adminOnly, asyncHandler(async (_req, res) => {
   const { rows } = await query(
     `SELECT id, username, email, role
      FROM users
      ORDER BY role DESC, username ASC`
   );
   res.json({ users: rows });
-});
+}));
 
 // POST /api/users  (admin) — create a new user or admin account
-router.post('/', authRequired, adminOnly, async (req, res) => {
+router.post('/', authRequired, adminOnly, asyncHandler(async (req, res) => {
   const { username, email, password, role } = req.body || {};
-  if (!username || !username.trim() || !password) {
+  if (!username?.trim() || !password) {
     return res.status(400).json({ error: 'username and password are required' });
   }
   if (password.length < 6) {
@@ -41,14 +42,16 @@ router.post('/', authRequired, adminOnly, async (req, res) => {
     console.error(err);
     res.status(500).json({ error: 'Failed to create user' });
   }
-});
+}));
 
 // PUT /api/users/:id  (admin) — update an existing user
-router.put('/:id', authRequired, adminOnly, async (req, res) => {
-  const id = Number.parseInt(req.params.id, 10);
+router.put('/:id', authRequired, adminOnly, asyncHandler(async (req, res) => {
+  const id = parseIntId(req.params.id);
+  if (Number.isNaN(id)) return res.status(404).json({ error: 'User not found' });
+
   const { username, email, password, role } = req.body || {};
 
-  if (!username || !username.trim()) {
+  if (!username?.trim()) {
     return res.status(400).json({ error: 'username is required' });
   }
 
@@ -85,6 +88,6 @@ router.put('/:id', authRequired, adminOnly, async (req, res) => {
     console.error(err);
     res.status(500).json({ error: 'Failed to update user' });
   }
-});
+}));
 
 export default router;

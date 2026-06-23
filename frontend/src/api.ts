@@ -37,9 +37,8 @@ export async function api<T>(
   });
 
   const data = res.status === 204 ? null : await res.json().catch(() => null);
-  if (!res.ok) {
-    const message = (data && (data as { error?: string }).error) || res.statusText;
-    throw new ApiError(message, res.status);
-  }
-  return data as T;
+  if (res.ok) return data as T;
+  const message = (data && (data as { error?: string }).error) || res.statusText;
+  if (res.status === 401) setToken(null); // clear stale token so Protected redirects on next navigation
+  throw new ApiError(message, res.status);
 }

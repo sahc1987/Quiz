@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
-import type { Attempt, QuizSummary } from "../types";
+import type { AdminUser, Attempt, QuizSummary } from "../types";
 
 
 function pct(score: number, total: number) {
@@ -23,7 +23,7 @@ export default function DashboardPage() {
     if (user?.role === "admin") {
       Promise.all([
         api<{ quizzes: QuizSummary[] }>("/api/quizzes"),
-        api<{ users: unknown[] }>("/api/users"),
+        api<{ users: AdminUser[] }>("/api/users"),
       ])
         .then(([q, u]) => {
           setQuizzes(q.quizzes);

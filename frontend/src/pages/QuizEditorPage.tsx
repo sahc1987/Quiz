@@ -1,16 +1,21 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
-import type { DraftQuestion, Quiz } from '../types';
+import type { Quiz } from '../types';
 
-function emptyQuestion(): DraftQuestion {
-  return {
-    text: '',
-    options: [
-      { text: '', is_correct: false },
-      { text: '', is_correct: false },
-    ],
-  };
+// Local types augmented with a stable React key (never sent to the backend).
+interface KeyedOption { _key: string; text: string; is_correct: boolean }
+interface KeyedQuestion { _key: string; text: string; options: KeyedOption[] }
+
+let _keySeq = 0;
+const nextKey = () => `k${++_keySeq}`;
+
+function makeOption(text = '', is_correct = false): KeyedOption {
+  return { _key: nextKey(), text, is_correct };
+}
+
+function makeQuestion(): KeyedQuestion {
+  return { _key: nextKey(), text: '', options: [makeOption(), makeOption()] };
 }
 
 export default function QuizEditorPage() {
@@ -24,7 +29,7 @@ export default function QuizEditorPage() {
   // Time limit shown to the admin in minutes; 0 = no limit.
   const [timeLimitMinutes, setTimeLimitMinutes] = useState(0);
   const [isPublished, setIsPublished] = useState(true);
-  const [questions, setQuestions] = useState<DraftQuestion[]>([emptyQuestion()]);
+  const [questions, setQuestions] = useState<KeyedQuestion[]>([makeQuestion()]);
   const [loading, setLoading] = useState(editing);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -41,8 +46,10 @@ export default function QuizEditorPage() {
         setIsPublished(q.is_published);
         setQuestions(
           q.questions.map((qq) => ({
+            _key: nextKey(),
             text: qq.text,
             options: qq.options.map((o) => ({
+              _key: nextKey(),
               text: o.text,
               is_correct: !!o.is_correct,
             })),
@@ -54,16 +61,16 @@ export default function QuizEditorPage() {
   }, [editing, id]);
 
   // --- question/option mutators ---
-  function updateQuestion(qi: number, patch: Partial<DraftQuestion>) {
+  function updateQuestion(qi: number, patch: Partial<KeyedQuestion>) {
     setQuestions((qs) => qs.map((q, i) => (i === qi ? { ...q, ...patch } : q)));
   }
   function addQuestion() {
-    setQuestions((qs) => [...qs, emptyQuestion()]);
+    setQuestions((qs) => [...qs, makeQuestion()]);
   }
   function removeQuestion(qi: number) {
     setQuestions((qs) => qs.filter((_, i) => i !== qi));
   }
-  function updateOption(qi: number, oi: number, patch: Partial<{ text: string; is_correct: boolean }>) {
+  function updateOption(qi: number, oi: number, patch: Partial<KeyedOption>) {
     setQuestions((qs) =>
       qs.map((q, i) =>
         i === qi
@@ -75,7 +82,7 @@ export default function QuizEditorPage() {
   function addOption(qi: number) {
     setQuestions((qs) =>
       qs.map((q, i) =>
-        i === qi ? { ...q, options: [...q.options, { text: '', is_correct: false }] } : q
+        i === qi ? { ...q, options: [...q.options, makeOption()] } : q
       )
     );
   }
@@ -103,13 +110,17 @@ export default function QuizEditorPage() {
 
     setSaving(true);
     try {
+      // Strip the _key fields before sending — backend doesn't need them.
       const body = {
         title,
         description,
         topic,
         time_limit_seconds: Math.max(0, Math.round(timeLimitMinutes)) * 60,
         is_published: isPublished,
-        questions,
+        questions: questions.map(({ _key: _qk, ...q }) => ({
+          ...q,
+          options: q.options.map(({ _key: _ok, ...o }) => o),
+        })),
       };
       if (editing) {
         await api(`/api/quizzes/${id}`, { method: 'PUT', body });
@@ -202,7 +213,7 @@ export default function QuizEditorPage() {
 
       <div className="space-y-5">
         {questions.map((q, qi) => (
-          <div key={qi} className="card">
+          <div key={q._key} className="card">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="flex items-center gap-2 text-slate-800">
                 <span className="index-chip bg-gradient-to-br from-brand-500 to-accent-500 text-white">
@@ -212,6 +223,7 @@ export default function QuizEditorPage() {
               </h3>
               {questions.length > 1 && (
                 <button
+                  type="button"
                   className="text-sm font-bold text-rose-500 hover:underline"
                   onClick={() => removeQuestion(qi)}
                 >
@@ -234,7 +246,7 @@ export default function QuizEditorPage() {
             <div className="space-y-2">
               {q.options.map((o, oi) => (
                 <div
-                  key={oi}
+                  key={o._key}
                   className={`flex items-center gap-2 rounded-xl border-2 p-1.5 transition-colors ${
                     o.is_correct
                       ? 'border-emerald-200 bg-emerald-50/60'
@@ -270,6 +282,7 @@ export default function QuizEditorPage() {
                   </label>
                   {q.options.length > 2 && (
                     <button
+                      type="button"
                       className="px-2 text-slate-400 hover:text-rose-500"
                       onClick={() => removeOption(qi, oi)}
                       title="Remove option"
@@ -282,6 +295,7 @@ export default function QuizEditorPage() {
             </div>
 
             <button
+              type="button"
               className="mt-3 text-sm font-medium text-brand-600 hover:underline"
               onClick={() => addOption(qi)}
             >
@@ -291,7 +305,7 @@ export default function QuizEditorPage() {
         ))}
       </div>
 
-      <button className="btn-secondary mt-5" onClick={addQuestion}>
+      <button type="button" className="btn-secondary mt-5" onClick={addQuestion}>
         + Add question
       </button>
 
@@ -302,10 +316,10 @@ export default function QuizEditorPage() {
       )}
 
       <div className="mt-6 flex gap-3">
-        <button className="btn-primary" onClick={save} disabled={saving}>
+        <button type="button" className="btn-primary" onClick={save} disabled={saving}>
           {saving ? 'Saving…' : editing ? 'Save changes' : 'Create quiz'}
         </button>
-        <button className="btn-secondary" onClick={() => navigate('/admin')}>
+        <button type="button" className="btn-secondary" onClick={() => navigate('/admin')}>
           Cancel
         </button>
       </div>

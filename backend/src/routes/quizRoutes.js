@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { query, withTransaction } from '../db.js';
 import { authRequired, adminOnly } from '../auth.js';
+import { asyncHandler, parseIntId } from '../utils.js';
 
 const router = Router();
 
@@ -55,7 +56,7 @@ async function isAvailableToUser(quizId, userId) {
 
 // GET /api/quizzes  — admins see all (with assignee counts);
 // users see only quizzes that are published AND assigned to them.
-router.get('/', authRequired, async (req, res) => {
+router.get('/', authRequired, asyncHandler(async (req, res) => {
   const isAdmin = req.user.role === 'admin';
   if (isAdmin) {
     const { rows } = await query(
@@ -84,19 +85,21 @@ router.get('/', authRequired, async (req, res) => {
     [req.user.id]
   );
   res.json({ quizzes: rows });
-});
+}));
 
 // GET /api/quizzes/:id  — full quiz (admins get the answer key)
-router.get('/:id', authRequired, async (req, res) => {
+router.get('/:id', authRequired, asyncHandler(async (req, res) => {
+  const quizId = parseIntId(req.params.id);
+  if (Number.isNaN(quizId)) return res.status(404).json({ error: 'Quiz not found' });
+
   const isAdmin = req.user.role === 'admin';
-  const quizId = Number(req.params.id);
   if (!isAdmin && !(await isAvailableToUser(quizId, req.user.id))) {
     return res.status(404).json({ error: 'Quiz not found' });
   }
   const quiz = await loadQuiz(quizId, isAdmin);
   if (!quiz) return res.status(404).json({ error: 'Quiz not found' });
   res.json({ quiz });
-});
+}));
 
 /** Normalise a topic: trimmed, falls back to "General". */
 function topicOrDefault(topic) {
@@ -152,7 +155,7 @@ async function insertQuestions(client, quizId, questions) {
 }
 
 // POST /api/quizzes  (admin) — create quiz with nested questions/options
-router.post('/', authRequired, adminOnly, async (req, res) => {
+router.post('/', authRequired, adminOnly, asyncHandler(async (req, res) => {
   const { title, description, topic, time_limit_seconds, is_published = true, questions } =
     req.body || {};
   if (!title || !title.trim()) {
@@ -185,11 +188,13 @@ router.post('/', authRequired, adminOnly, async (req, res) => {
     console.error(err);
     res.status(500).json({ error: 'Failed to create quiz' });
   }
-});
+}));
 
 // PUT /api/quizzes/:id  (admin) — replace quiz contents
-router.put('/:id', authRequired, adminOnly, async (req, res) => {
-  const quizId = Number(req.params.id);
+router.put('/:id', authRequired, adminOnly, asyncHandler(async (req, res) => {
+  const quizId = parseIntId(req.params.id);
+  if (Number.isNaN(quizId)) return res.status(404).json({ error: 'Quiz not found' });
+
   const { title, description, topic, time_limit_seconds, is_published = true, questions } =
     req.body || {};
   if (!title || !title.trim()) {
@@ -226,23 +231,30 @@ router.put('/:id', authRequired, adminOnly, async (req, res) => {
     console.error(err);
     res.status(500).json({ error: 'Failed to update quiz' });
   }
-});
+}));
 
 // DELETE /api/quizzes/:id  (admin)
-router.delete('/:id', authRequired, adminOnly, async (req, res) => {
-  const { rowCount } = await query('DELETE FROM quizzes WHERE id = $1', [
-    Number(req.params.id),
-  ]);
+router.delete('/:id', authRequired, adminOnly, asyncHandler(async (req, res) => {
+  const quizId = parseIntId(req.params.id);
+  if (Number.isNaN(quizId)) return res.status(404).json({ error: 'Quiz not found' });
+  const { rowCount } = await query('DELETE FROM quizzes WHERE id = $1', [quizId]);
   if (rowCount === 0) return res.status(404).json({ error: 'Quiz not found' });
   res.json({ ok: true });
-});
+}));
 
 // POST /api/quizzes/:id/submit  { answers: { [questionId]: number[] } }
 // A question is correct only if the selected option set EXACTLY matches the
 // set of correct options (supports multiple correct answers per question).
-router.post('/:id/submit', authRequired, async (req, res) => {
-  const quizId = Number(req.params.id);
-  const answers = (req.body && req.body.answers) || {};
+router.post('/:id/submit', authRequired, asyncHandler(async (req, res) => {
+  const quizId = parseIntId(req.params.id);
+  if (Number.isNaN(quizId)) return res.status(404).json({ error: 'Quiz not found' });
+
+  const answers =
+    req.body &&
+    typeof req.body.answers === 'object' &&
+    !Array.isArray(req.body.answers)
+      ? req.body.answers
+      : {};
 
   // Non-admins can only submit quizzes assigned to them.
   if (
@@ -281,46 +293,43 @@ router.post('/:id/submit', authRequired, async (req, res) => {
   );
 
   res.json({ score, total, results });
-});
+}));
 
 // GET /api/quizzes/:id/assignments  (admin) — user ids assigned to this quiz
-router.get('/:id/assignments', authRequired, adminOnly, async (req, res) => {
+router.get('/:id/assignments', authRequired, adminOnly, asyncHandler(async (req, res) => {
+  const quizId = parseIntId(req.params.id);
+  if (Number.isNaN(quizId)) return res.status(404).json({ error: 'Quiz not found' });
   const { rows } = await query(
     'SELECT user_id FROM quiz_assignments WHERE quiz_id = $1',
-    [Number(req.params.id)]
+    [quizId]
   );
   res.json({ userIds: rows.map((r) => r.user_id) });
-});
+}));
 
 // PUT /api/quizzes/:id/assignments  (admin)  { userIds: number[] }
 // Replaces the full set of users this quiz is assigned to.
-router.put('/:id/assignments', authRequired, adminOnly, async (req, res) => {
-  const quizId = Number(req.params.id);
+router.put('/:id/assignments', authRequired, adminOnly, asyncHandler(async (req, res) => {
+  const quizId = parseIntId(req.params.id);
+  if (Number.isNaN(quizId)) return res.status(404).json({ error: 'Quiz not found' });
+
   const userIds = Array.isArray(req.body?.userIds)
     ? [...new Set(req.body.userIds.map(Number).filter((n) => Number.isInteger(n)))]
     : [];
 
-  const { rows: exists } = await query('SELECT 1 FROM quizzes WHERE id = $1', [
-    quizId,
-  ]);
+  const { rows: exists } = await query('SELECT 1 FROM quizzes WHERE id = $1', [quizId]);
   if (exists.length === 0) return res.status(404).json({ error: 'Quiz not found' });
 
-  try {
-    await withTransaction(async (client) => {
-      await client.query('DELETE FROM quiz_assignments WHERE quiz_id = $1', [quizId]);
-      for (const userId of userIds) {
-        await client.query(
-          `INSERT INTO quiz_assignments (quiz_id, user_id)
-           VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-          [quizId, userId]
-        );
-      }
-    });
-    res.json({ userIds });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Failed to save assignments' });
-  }
-});
+  await withTransaction(async (client) => {
+    await client.query('DELETE FROM quiz_assignments WHERE quiz_id = $1', [quizId]);
+    for (const userId of userIds) {
+      await client.query(
+        `INSERT INTO quiz_assignments (quiz_id, user_id)
+         VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+        [quizId, userId]
+      );
+    }
+  });
+  res.json({ userIds });
+}));
 
 export default router;

@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import { query } from '../db.js';
 import { authRequired, adminOnly } from '../auth.js';
+import { asyncHandler } from '../utils.js';
 
 const router = Router();
 
 // GET /api/attempts/me — current user's quiz history
-router.get('/me', authRequired, async (req, res) => {
+router.get('/me', authRequired, asyncHandler(async (req, res) => {
   const { rows } = await query(
     `SELECT a.id, a.quiz_id, q.title AS quiz_title,
             a.score, a.total, a.created_at
@@ -16,10 +17,10 @@ router.get('/me', authRequired, async (req, res) => {
     [req.user.id]
   );
   res.json({ attempts: rows });
-});
+}));
 
 // GET /api/attempts — all attempts (admin only)
-router.get('/', authRequired, adminOnly, async (req, res) => {
+router.get('/', authRequired, adminOnly, asyncHandler(async (_req, res) => {
   const { rows } = await query(
     `SELECT a.id, a.quiz_id, q.title AS quiz_title,
             a.user_id, u.username, a.score, a.total, a.created_at
@@ -29,6 +30,6 @@ router.get('/', authRequired, adminOnly, async (req, res) => {
      ORDER BY a.created_at DESC`
   );
   res.json({ attempts: rows });
-});
+}));
 
 export default router;

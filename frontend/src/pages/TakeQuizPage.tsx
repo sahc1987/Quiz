@@ -47,6 +47,7 @@ export default function TakeQuizPage() {
   function toggle(questionId: number, optionId: number) {
     // Only the current, not-yet-locked question can be edited.
     if (result || locked.has(questionId)) return;
+    setError(''); // dismiss the "select at least one" message as soon as the user acts
     setAnswers((prev) => {
       const next = new Set(prev[questionId] ?? []);
       if (next.has(optionId)) next.delete(optionId);
