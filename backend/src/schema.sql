@@ -57,9 +57,23 @@ CREATE TABLE IF NOT EXISTS attempts (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Records the moment a user begins a timed quiz so the backend can enforce
+-- the time limit server-side and store accurate time_taken_seconds.
+-- ON CONFLICT DO UPDATE resets the clock on every retake.
+CREATE TABLE IF NOT EXISTS quiz_sessions (
+  quiz_id    INTEGER NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id)   ON DELETE CASCADE,
+  started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (quiz_id, user_id)
+);
+
+-- How long the user actually spent on this attempt (seconds).
+ALTER TABLE attempts ADD COLUMN IF NOT EXISTS time_taken_seconds INTEGER;
+
 CREATE INDEX IF NOT EXISTS idx_quizzes_topic    ON quizzes(topic);
 CREATE INDEX IF NOT EXISTS idx_questions_quiz   ON questions(quiz_id);
 CREATE INDEX IF NOT EXISTS idx_options_question ON options(question_id);
 CREATE INDEX IF NOT EXISTS idx_assignments_user ON quiz_assignments(user_id);
 CREATE INDEX IF NOT EXISTS idx_attempts_user    ON attempts(user_id);
 CREATE INDEX IF NOT EXISTS idx_attempts_quiz    ON attempts(quiz_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_user    ON quiz_sessions(user_id);

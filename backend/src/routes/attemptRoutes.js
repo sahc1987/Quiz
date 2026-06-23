@@ -9,7 +9,7 @@ const router = Router();
 router.get('/me', authRequired, asyncHandler(async (req, res) => {
   const { rows } = await query(
     `SELECT a.id, a.quiz_id, q.title AS quiz_title,
-            a.score, a.total, a.created_at
+            a.score, a.total, a.time_taken_seconds, a.created_at
      FROM attempts a
      JOIN quizzes q ON q.id = a.quiz_id
      WHERE a.user_id = $1

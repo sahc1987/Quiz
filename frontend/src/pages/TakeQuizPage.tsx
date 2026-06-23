@@ -3,6 +3,10 @@ import { Link, useParams } from 'react-router-dom';
 import { api } from '../api';
 import type { Quiz, SubmitResult } from '../types';
 
+// Wall-clock reference for the countdown — stored in a ref so the timer
+// effect doesn't need quiz in its dependency array.
+interface TimerState { startedAtMs: number; limitSeconds: number }
+
 function formatTime(seconds: number) {
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;
@@ -25,13 +29,25 @@ export default function TakeQuizPage() {
   // Countdown: seconds remaining (null = quiz has no time limit).
   const [remaining, setRemaining] = useState<number | null>(null);
   const autoSubmittedRef = useRef(false);
+  // Wall-clock anchor for drift-free countdown. Stored in a ref to keep
+  // the timer effect dependency array stable.
+  const timerRef = useRef<TimerState | null>(null);
+
+  function startTimer(limitSeconds: number) {
+    timerRef.current = { startedAtMs: Date.now(), limitSeconds };
+    setRemaining(limitSeconds);
+  }
 
   useEffect(() => {
     api<{ quiz: Quiz }>(`/api/quizzes/${id}`)
       .then((res) => {
         setQuiz(res.quiz);
+        // Tell the server this attempt has started (creates the session that
+        // enforces the time limit on submit). Fire-and-forget — a failure here
+        // doesn't block the UI; the backend rejects the submit if no session exists.
+        api(`/api/quizzes/${res.quiz.id}/start`, { method: 'POST' }).catch(() => {});
         if (res.quiz.time_limit_seconds > 0) {
-          setRemaining(res.quiz.time_limit_seconds); // start the countdown
+          startTimer(res.quiz.time_limit_seconds);
         }
       })
       .catch((err) => setError(err.message))
@@ -76,7 +92,11 @@ export default function TakeQuizPage() {
     setCurrent(0);
     setError('');
     autoSubmittedRef.current = false;
-    if (quiz && quiz.time_limit_seconds > 0) setRemaining(quiz.time_limit_seconds);
+    if (quiz && quiz.time_limit_seconds > 0) {
+      // Reset the server-side session clock before restarting the countdown.
+      api(`/api/quizzes/${quiz.id}/start`, { method: 'POST' }).catch(() => {});
+      startTimer(quiz.time_limit_seconds);
+    }
   }
 
   async function submit() {
@@ -103,16 +123,22 @@ export default function TakeQuizPage() {
   }
 
   // Countdown tick + auto-submit when time runs out.
+  // Remaining is recomputed from the wall clock each tick so that browser
+  // throttling (background tabs, battery-saver mode) can't cause drift.
   useEffect(() => {
     if (remaining === null || result) return;
     if (remaining <= 0) {
       if (!autoSubmittedRef.current) {
         autoSubmittedRef.current = true;
-        submit(); // time's up — submit whatever has been answered
+        submit();
       }
       return;
     }
-    const t = setTimeout(() => setRemaining((r) => (r === null ? null : r - 1)), 1000);
+    const t = setTimeout(() => {
+      if (!timerRef.current) return;
+      const elapsed = Math.floor((Date.now() - timerRef.current.startedAtMs) / 1000);
+      setRemaining(Math.max(0, timerRef.current.limitSeconds - elapsed));
+    }, 500); // poll at 500 ms so we never skip past 0
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remaining, result]);

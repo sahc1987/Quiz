@@ -62,6 +62,7 @@ export interface Attempt {
   quiz_title: string;
   score: number;
   total: number;
+  time_taken_seconds: number | null;
   created_at: string;
   username?: string;
   user_id?: number;

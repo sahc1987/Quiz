@@ -2,6 +2,13 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import type { Attempt } from '../types';
 
+function fmtTime(seconds: number | null): string {
+  if (seconds === null) return '—';
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
 export default function HistoryPage() {
   const [attempts, setAttempts] = useState<Attempt[]>([]);
   const [loading, setLoading] = useState(true);
@@ -35,6 +42,7 @@ export default function HistoryPage() {
                 <th className="px-5 py-3.5 font-bold">Quiz</th>
                 <th className="px-5 py-3.5 font-bold">Score</th>
                 <th className="w-1/3 px-5 py-3.5 font-bold">Result</th>
+                <th className="px-5 py-3.5 font-bold">Time taken</th>
                 <th className="px-5 py-3.5 font-bold">Date</th>
               </tr>
             </thead>
@@ -69,6 +77,9 @@ export default function HistoryPage() {
                           {p}%
                         </span>
                       </div>
+                    </td>
+                    <td className="px-5 py-3.5 font-mono text-slate-500">
+                      {fmtTime(a.time_taken_seconds)}
                     </td>
                     <td className="px-5 py-3.5 text-slate-500">
                       {new Date(a.created_at).toLocaleString()}

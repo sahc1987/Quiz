@@ -242,6 +242,27 @@ router.delete('/:id', authRequired, adminOnly, asyncHandler(async (req, res) => 
   res.json({ ok: true });
 }));
 
+// POST /api/quizzes/:id/start  — records the moment the user begins the quiz.
+// Must be called before submit so the backend can enforce the time limit and
+// store accurate time_taken_seconds. Idempotent: retaking resets the clock.
+router.post('/:id/start', authRequired, asyncHandler(async (req, res) => {
+  const quizId = parseIntId(req.params.id);
+  if (Number.isNaN(quizId)) return res.status(404).json({ error: 'Quiz not found' });
+
+  if (req.user.role !== 'admin' && !(await isAvailableToUser(quizId, req.user.id))) {
+    return res.status(404).json({ error: 'Quiz not found' });
+  }
+
+  const { rows } = await query(
+    `INSERT INTO quiz_sessions (quiz_id, user_id, started_at)
+     VALUES ($1, $2, now())
+     ON CONFLICT (quiz_id, user_id) DO UPDATE SET started_at = now()
+     RETURNING started_at`,
+    [quizId, req.user.id]
+  );
+  res.json({ started_at: rows[0].started_at });
+}));
+
 // POST /api/quizzes/:id/submit  { answers: { [questionId]: number[] } }
 // A question is correct only if the selected option set EXACTLY matches the
 // set of correct options (supports multiple correct answers per question).
@@ -267,12 +288,34 @@ router.post('/:id/submit', authRequired, asyncHandler(async (req, res) => {
   const quiz = await loadQuiz(quizId, true);
   if (!quiz) return res.status(404).json({ error: 'Quiz not found' });
 
+  // Look up the session to enforce the time limit and record time_taken_seconds.
+  const { rows: sessions } = await query(
+    'SELECT started_at FROM quiz_sessions WHERE quiz_id = $1 AND user_id = $2',
+    [quizId, req.user.id]
+  );
+
+  if (quiz.time_limit_seconds > 0) {
+    if (sessions.length === 0) {
+      return res.status(400).json({ error: 'Quiz session not started — call /start first' });
+    }
+    const elapsedMs = Date.now() - new Date(sessions[0].started_at).getTime();
+    const gracePeriodMs = 10_000; // 10 s for network latency and processing
+    if (elapsedMs > quiz.time_limit_seconds * 1000 + gracePeriodMs) {
+      return res.status(400).json({ error: 'Time limit exceeded' });
+    }
+  }
+
+  const timeTakenSeconds = sessions.length > 0
+    ? Math.round((Date.now() - new Date(sessions[0].started_at).getTime()) / 1000)
+    : null;
+
   let score = 0;
   const results = quiz.questions.map((q) => {
-    const correctIds = q.options.filter((o) => o.is_correct).map((o) => o.id).sort();
+    const numericSort = (a, b) => a - b;
+    const correctIds = q.options.filter((o) => o.is_correct).map((o) => o.id).sort(numericSort);
     const selected = (answers[q.id] || answers[String(q.id)] || [])
       .map(Number)
-      .sort();
+      .sort(numericSort);
     const isCorrect =
       correctIds.length === selected.length &&
       correctIds.every((id, i) => id === selected[i]);
@@ -287,9 +330,15 @@ router.post('/:id/submit', authRequired, asyncHandler(async (req, res) => {
   const total = quiz.questions.length;
 
   await query(
-    `INSERT INTO attempts (quiz_id, user_id, score, total)
-     VALUES ($1, $2, $3, $4)`,
-    [quizId, req.user.id, score, total]
+    `INSERT INTO attempts (quiz_id, user_id, score, total, time_taken_seconds)
+     VALUES ($1, $2, $3, $4, $5)`,
+    [quizId, req.user.id, score, total, timeTakenSeconds]
+  );
+
+  // Session is consumed — clean it up so a retake gets a fresh clock.
+  await query(
+    'DELETE FROM quiz_sessions WHERE quiz_id = $1 AND user_id = $2',
+    [quizId, req.user.id]
   );
 
   res.json({ score, total, results });
