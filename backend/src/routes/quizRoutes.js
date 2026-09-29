@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { query, withTransaction } from '../db.js';
+import { notify, notifyAdmins } from '../notifications.js';
 import { authRequired, adminOnly } from '../auth.js';
 import { asyncHandler, parseIntId } from '../utils.js';
 
@@ -74,13 +75,13 @@ router.get('/', authRequired, asyncHandler(async (req, res) => {
   }
   const { rows } = await query(
     `SELECT q.id, q.title, q.description, q.topic, q.time_limit_seconds,
-            q.is_published, q.created_at,
+            q.is_published, q.created_at, qa.assigned_at, qa.due_at,
             COUNT(qs.id)::int AS question_count
      FROM quizzes q
      JOIN quiz_assignments qa ON qa.quiz_id = q.id AND qa.user_id = $1
      LEFT JOIN questions qs ON qs.quiz_id = q.id
      WHERE q.is_published = true
-     GROUP BY q.id
+     GROUP BY q.id, qa.assigned_at, qa.due_at
      ORDER BY q.topic ASC, q.created_at DESC`,
     [req.user.id]
   );
@@ -205,6 +206,10 @@ router.put('/:id', authRequired, adminOnly, asyncHandler(async (req, res) => {
 
   try {
     const updated = await withTransaction(async (client) => {
+      const { rows: before } = await client.query(
+        'SELECT is_published FROM quizzes WHERE id = $1 FOR UPDATE',
+        [quizId]
+      );
       const { rowCount } = await client.query(
         `UPDATE quizzes
          SET title = $1, description = $2, topic = $3, time_limit_seconds = $4, is_published = $5
@@ -222,6 +227,20 @@ router.put('/:id', authRequired, adminOnly, asyncHandler(async (req, res) => {
       // Simplest correct approach: drop and re-insert questions (cascades options).
       await client.query('DELETE FROM questions WHERE quiz_id = $1', [quizId]);
       await insertQuestions(client, quizId, questions);
+
+      // A draft becoming visible is when its assignees can first see it.
+      if (before[0] && !before[0].is_published && is_published) {
+        const { rows: assignees } = await client.query(
+          'SELECT user_id, due_at FROM quiz_assignments WHERE quiz_id = $1',
+          [quizId]
+        );
+        for (const a of assignees) {
+          await notify(client, [a.user_id], 'assigned', {
+            quizId,
+            data: { quizTitle: title.trim(), dueAt: a.due_at },
+          });
+        }
+      }
       return true;
     });
     if (!updated) return res.status(404).json({ error: 'Quiz not found' });
@@ -237,8 +256,26 @@ router.put('/:id', authRequired, adminOnly, asyncHandler(async (req, res) => {
 router.delete('/:id', authRequired, adminOnly, asyncHandler(async (req, res) => {
   const quizId = parseIntId(req.params.id);
   if (Number.isNaN(quizId)) return res.status(404).json({ error: 'Quiz not found' });
-  const { rowCount } = await query('DELETE FROM quizzes WHERE id = $1', [quizId]);
-  if (rowCount === 0) return res.status(404).json({ error: 'Quiz not found' });
+  const deleted = await withTransaction(async (client) => {
+    const { rows } = await client.query(
+      'SELECT title, is_published FROM quizzes WHERE id = $1 FOR UPDATE',
+      [quizId]
+    );
+    if (rows.length === 0) return false;
+    const { rows: assignees } = await client.query(
+      'SELECT user_id FROM quiz_assignments WHERE quiz_id = $1',
+      [quizId]
+    );
+    await client.query('DELETE FROM quizzes WHERE id = $1', [quizId]);
+    if (rows[0].is_published) {
+      // quiz_id stays null: the quiz no longer exists.
+      await notify(client, assignees.map((a) => a.user_id), 'quiz_deleted', {
+        data: { quizTitle: rows[0].title },
+      });
+    }
+    return true;
+  });
+  if (!deleted) return res.status(404).json({ error: 'Quiz not found' });
   res.json({ ok: true });
 }));
 
@@ -341,6 +378,41 @@ router.post('/:id/submit', authRequired, asyncHandler(async (req, res) => {
     [quizId, req.user.id]
   );
 
+  if (req.user.role !== 'admin') {
+    const pct = Math.round((score / Math.max(total, 1)) * 100);
+    const { rows: asg } = await query(
+      'SELECT due_at FROM quiz_assignments WHERE quiz_id = $1 AND user_id = $2',
+      [quizId, req.user.id]
+    );
+    const dueAt = asg[0]?.due_at ?? null;
+    const late = dueAt !== null && new Date(dueAt).getTime() < Date.now();
+
+    // The assignment is done, so its reminders are no longer actionable.
+    await query(
+      `UPDATE notifications SET read_at = now()
+       WHERE user_id = $1 AND quiz_id = $2 AND read_at IS NULL
+         AND type IN ('assigned', 'due_soon', 'overdue', 'due_changed', 'low_score')`,
+      [req.user.id, quizId]
+    );
+    if (pct < 50) {
+      await notify({ query }, [req.user.id], 'low_score', {
+        quizId,
+        data: { quizTitle: quiz.title, score, total },
+      });
+    }
+    await notifyAdmins({ query }, 'admin_completed', {
+      quizId,
+      data: {
+        quizTitle: quiz.title,
+        username: req.user.username,
+        userId: req.user.id,
+        score,
+        total,
+        late,
+      },
+    });
+  }
+
   res.json({ score, total, results });
 }));
 
@@ -349,36 +421,102 @@ router.get('/:id/assignments', authRequired, adminOnly, asyncHandler(async (req,
   const quizId = parseIntId(req.params.id);
   if (Number.isNaN(quizId)) return res.status(404).json({ error: 'Quiz not found' });
   const { rows } = await query(
-    'SELECT user_id FROM quiz_assignments WHERE quiz_id = $1',
+    'SELECT user_id, due_at FROM quiz_assignments WHERE quiz_id = $1',
     [quizId]
   );
-  res.json({ userIds: rows.map((r) => r.user_id) });
+  res.json({
+    userIds: rows.map((r) => r.user_id),
+    assignments: rows.map((r) => ({ userId: r.user_id, dueAt: r.due_at })),
+  });
 }));
 
-// PUT /api/quizzes/:id/assignments  (admin)  { userIds: number[] }
-// Replaces the full set of users this quiz is assigned to.
+// PUT /api/quizzes/:id/assignments  (admin)
+//   { assignments: [{ userId, dueAt: ISO string | null }] }   (or legacy { userIds })
+// Replaces who the quiz is assigned to. Only the differences are written, so
+// existing assignees keep their assigned_at, and each change notifies the learner.
 router.put('/:id/assignments', authRequired, adminOnly, asyncHandler(async (req, res) => {
   const quizId = parseIntId(req.params.id);
   if (Number.isNaN(quizId)) return res.status(404).json({ error: 'Quiz not found' });
 
-  const userIds = Array.isArray(req.body?.userIds)
-    ? [...new Set(req.body.userIds.map(Number).filter((n) => Number.isInteger(n)))]
-    : [];
+  let raw = [];
+  if (Array.isArray(req.body?.assignments)) raw = req.body.assignments;
+  else if (Array.isArray(req.body?.userIds)) raw = req.body.userIds.map((userId) => ({ userId }));
 
-  const { rows: exists } = await query('SELECT 1 FROM quizzes WHERE id = $1', [quizId]);
-  if (exists.length === 0) return res.status(404).json({ error: 'Quiz not found' });
-
-  await withTransaction(async (client) => {
-    await client.query('DELETE FROM quiz_assignments WHERE quiz_id = $1', [quizId]);
-    for (const userId of userIds) {
-      await client.query(
-        `INSERT INTO quiz_assignments (quiz_id, user_id)
-         VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-        [quizId, userId]
-      );
+  const wanted = new Map();
+  for (const item of raw) {
+    const userId = Number(item?.userId);
+    if (!Number.isInteger(userId)) continue;
+    let dueAt = null;
+    if (item.dueAt != null && item.dueAt !== '') {
+      dueAt = new Date(item.dueAt);
+      if (Number.isNaN(dueAt.getTime())) {
+        return res.status(400).json({ error: 'Invalid due date' });
+      }
     }
+    wanted.set(userId, dueAt);
+  }
+
+  const result = await withTransaction(async (client) => {
+    const { rows: quizRows } = await client.query(
+      'SELECT title, is_published FROM quizzes WHERE id = $1 FOR UPDATE',
+      [quizId]
+    );
+    if (quizRows.length === 0) return null;
+    const { title, is_published: published } = quizRows[0];
+
+    // Ignore ids that aren't real users.
+    const { rows: known } = await client.query(
+      'SELECT id FROM users WHERE id = ANY($1::int[])',
+      [[...wanted.keys()]]
+    );
+    const knownIds = new Set(known.map((r) => r.id));
+    for (const id of [...wanted.keys()]) if (!knownIds.has(id)) wanted.delete(id);
+
+    const { rows: current } = await client.query(
+      'SELECT user_id, due_at FROM quiz_assignments WHERE quiz_id = $1',
+      [quizId]
+    );
+    const existing = new Map(current.map((r) => [r.user_id, r.due_at]));
+    const ms = (d) => (d ? new Date(d).getTime() : null);
+
+    const removed = [...existing.keys()].filter((id) => !wanted.has(id));
+    if (removed.length) {
+      await client.query(
+        'DELETE FROM quiz_assignments WHERE quiz_id = $1 AND user_id = ANY($2::int[])',
+        [quizId, removed]
+      );
+      if (published) {
+        await notify(client, removed, 'unassigned', { quizId, data: { quizTitle: title } });
+      }
+    }
+
+    for (const [userId, dueAt] of wanted) {
+      if (!existing.has(userId)) {
+        await client.query(
+          'INSERT INTO quiz_assignments (quiz_id, user_id, due_at) VALUES ($1, $2, $3)',
+          [quizId, userId, dueAt]
+        );
+        if (published) {
+          await notify(client, [userId], 'assigned', { quizId, data: { quizTitle: title, dueAt } });
+        }
+      } else if (ms(existing.get(userId)) !== ms(dueAt)) {
+        await client.query(
+          'UPDATE quiz_assignments SET due_at = $3 WHERE quiz_id = $1 AND user_id = $2',
+          [quizId, userId, dueAt]
+        );
+        if (published) {
+          await notify(client, [userId], 'due_changed', {
+            quizId,
+            data: { quizTitle: title, dueAt, previousDueAt: existing.get(userId) },
+          });
+        }
+      }
+    }
+    return [...wanted].map(([userId, dueAt]) => ({ userId, dueAt }));
   });
-  res.json({ userIds });
+
+  if (!result) return res.status(404).json({ error: 'Quiz not found' });
+  res.json({ userIds: result.map((a) => a.userId), assignments: result });
 }));
 
 export default router;

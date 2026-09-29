@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import type { Attempt } from '../types';
+import { formatDateTime, useTimeZone } from '../time';
 
 function fmtTime(seconds: number | null): string {
   if (seconds === null) return '—';
@@ -10,6 +11,7 @@ function fmtTime(seconds: number | null): string {
 }
 
 export default function HistoryPage() {
+  const tz = useTimeZone();
   const [attempts, setAttempts] = useState<Attempt[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -35,9 +37,9 @@ export default function HistoryPage() {
           You haven't taken any quizzes yet.
         </div>
       ) : (
-        <div className="overflow-hidden rounded-3xl border border-white/70 bg-white/80 shadow-card backdrop-blur-sm">
+        <div className="overflow-hidden rounded-lg border border-slate-100 bg-white shadow-card">
           <table className="w-full text-sm">
-            <thead className="bg-gradient-to-r from-brand-50 to-accent-400/10 text-left text-slate-500">
+            <thead className="bg-slate-50 text-left text-slate-500">
               <tr>
                 <th className="px-5 py-3.5 font-bold">Quiz</th>
                 <th className="px-5 py-3.5 font-bold">Score</th>
@@ -82,7 +84,7 @@ export default function HistoryPage() {
                       {fmtTime(a.time_taken_seconds)}
                     </td>
                     <td className="px-5 py-3.5 text-slate-500">
-                      {new Date(a.created_at).toLocaleString()}
+                      {formatDateTime(a.created_at, tz)}
                     </td>
                   </tr>
                 );

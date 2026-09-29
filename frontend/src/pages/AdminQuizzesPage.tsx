@@ -51,9 +51,9 @@ export default function AdminQuizzesPage() {
           No quizzes yet. Create your first one.
         </div>
       ) : (
-        <div className="overflow-hidden rounded-3xl border border-white/70 bg-white/80 shadow-card backdrop-blur-sm">
+        <div className="overflow-hidden rounded-lg border border-slate-100 bg-white shadow-card">
           <table className="w-full text-sm">
-            <thead className="bg-gradient-to-r from-brand-50 to-accent-400/10 text-left text-slate-500">
+            <thead className="bg-slate-50 text-left text-slate-500">
               <tr>
                 <th className="px-5 py-3.5 font-bold">Title</th>
                 <th className="px-5 py-3.5 font-bold">Topic</th>

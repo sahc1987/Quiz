@@ -125,21 +125,23 @@ export default function TakeQuizPage() {
   // Countdown tick + auto-submit when time runs out.
   // Remaining is recomputed from the wall clock each tick so that browser
   // throttling (background tabs, battery-saver mode) can't cause drift.
+  // A steady interval (not one timeout per render): a tick that computes the
+  // same whole second doesn't re-render, so a per-render timeout would stall.
+  const timerRunning = remaining !== null && !result;
   useEffect(() => {
-    if (remaining === null || result) return;
-    if (remaining <= 0) {
-      if (!autoSubmittedRef.current) {
-        autoSubmittedRef.current = true;
-        submit();
-      }
-      return;
-    }
-    const t = setTimeout(() => {
+    if (!timerRunning) return;
+    const t = setInterval(() => {
       if (!timerRef.current) return;
       const elapsed = Math.floor((Date.now() - timerRef.current.startedAtMs) / 1000);
       setRemaining(Math.max(0, timerRef.current.limitSeconds - elapsed));
     }, 500); // poll at 500 ms so we never skip past 0
-    return () => clearTimeout(t);
+    return () => clearInterval(t);
+  }, [timerRunning]);
+
+  useEffect(() => {
+    if (remaining === null || remaining > 0 || result || autoSubmittedRef.current) return;
+    autoSubmittedRef.current = true;
+    submit();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remaining, result]);
 

@@ -1,33 +1,12 @@
-import express from 'express';
-import cors from 'cors';
 import dotenv from 'dotenv';
 import { pool } from './db.js';
-import authRoutes from './routes/authRoutes.js';
-import quizRoutes from './routes/quizRoutes.js';
-import attemptRoutes from './routes/attemptRoutes.js';
-import userRoutes from './routes/userRoutes.js';
+import { createApp } from './app.js';
+import { startReminderScheduler } from './notifications.js';
 
 dotenv.config();
 
-const app = express();
 const PORT = process.env.PORT || 4000;
-const CORS_ORIGIN = process.env.CORS_ORIGIN || 'http://localhost:5173';
-
-app.use(cors({ origin: CORS_ORIGIN }));
-app.use(express.json());
-
-app.get('/api/health', (_req, res) => res.json({ ok: true }));
-
-app.use('/api/auth', authRoutes);
-app.use('/api/quizzes', quizRoutes);
-app.use('/api/attempts', attemptRoutes);
-app.use('/api/users', userRoutes);
-
-// Fallback error handler.
-app.use((err, _req, res, _next) => {
-  console.error(err);
-  res.status(500).json({ error: 'Internal server error' });
-});
+const app = createApp();
 
 async function start() {
   try {
@@ -41,6 +20,8 @@ async function start() {
   app.listen(PORT, () => {
     console.log(`✓ API listening on http://localhost:${PORT}`);
   });
+  // Due-soon / overdue reminders, checked every minute.
+  startReminderScheduler();
 }
 
 start();

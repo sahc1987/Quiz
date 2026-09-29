@@ -4,29 +4,40 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Nunito', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        display: ['"Baloo 2"', 'Nunito', 'ui-sans-serif', 'sans-serif'],
+        sans: ['Poppins', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        display: ['Poppins', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
       colors: {
         brand: {
-          50: '#f5f3ff',
-          100: '#ede9fe',
-          200: '#ddd6fe',
-          300: '#c4b5fd',
-          400: '#a78bfa',
-          500: '#8b5cf6',
-          600: '#7c3aed',
-          700: '#6d28d9',
+          50: '#f3f1fa',
+          100: '#e7e3f5',
+          200: '#cfc7ec',
+          300: '#afa2dd',
+          400: '#8c7cc9',
+          500: '#6b58b5',
+          600: '#5a479f',
+          700: '#4a3a86',
         },
+        // Kept as a near-brand shade so legacy brand→accent gradients read as solid purple.
         accent: {
-          400: '#f472b6',
-          500: '#ec4899',
-          600: '#db2777',
+          400: '#7a68c0',
+          500: '#5f4ca6',
+          600: '#4a3a86',
+        },
+        // Dashboard category colors, taken from the design mock.
+        dash: {
+          coral: '#f07470',
+          purple: '#6b58b5',
+          amber: '#d9a000',
+          'amber-soft': '#f5b90f',
+          green: '#2f9e50',
+          'green-soft': '#34b35a',
+          page: '#f3f4f9',
         },
       },
       boxShadow: {
-        pop: '0 12px 28px -10px rgba(124, 58, 237, 0.45)',
-        card: '0 10px 30px -14px rgba(76, 29, 149, 0.25)',
+        pop: '0 4px 12px -4px rgba(74, 58, 134, 0.35)',
+        card: '0 1px 3px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.04)',
       },
       keyframes: {
         pop: {

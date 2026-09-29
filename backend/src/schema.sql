@@ -77,3 +77,31 @@ CREATE INDEX IF NOT EXISTS idx_assignments_user ON quiz_assignments(user_id);
 CREATE INDEX IF NOT EXISTS idx_attempts_user    ON attempts(user_id);
 CREATE INDEX IF NOT EXISTS idx_attempts_quiz    ON attempts(quiz_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_user    ON quiz_sessions(user_id);
+
+-- App-wide settings as key/value pairs (e.g. app_name, time_zone). Keys that
+-- are missing fall back to defaults in routes/settingsRoutes.js.
+CREATE TABLE IF NOT EXISTS app_settings (
+  key        VARCHAR(50) PRIMARY KEY,
+  value      TEXT        NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Optional per-learner deadline for an assignment.
+ALTER TABLE quiz_assignments ADD COLUMN IF NOT EXISTS due_at TIMESTAMPTZ;
+
+-- In-app notifications. `data` holds what the client needs to render the
+-- message (quiz title, due date, score, ...) so dates show in the app's zone.
+-- dedupe_key makes scheduled reminders idempotent; NULL keys never conflict.
+CREATE TABLE IF NOT EXISTS notifications (
+  id         SERIAL PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type       VARCHAR(30) NOT NULL,
+  quiz_id    INTEGER REFERENCES quizzes(id) ON DELETE SET NULL,
+  data       JSONB NOT NULL DEFAULT '{}',
+  dedupe_key TEXT,
+  read_at    TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_id, dedupe_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC);

@@ -9,7 +9,10 @@ import AdminQuizzesPage from "./pages/AdminQuizzesPage";
 import AdminUsersPage from "./pages/AdminUsersPage";
 import QuizEditorPage from "./pages/QuizEditorPage";
 import AssignQuizPage from "./pages/AssignQuizPage";
-import type { ReactNode } from "react";
+import SettingsPage from "./pages/SettingsPage";
+import NotificationsPage from "./pages/NotificationsPage";
+import { useAppSelector } from "./hooks";
+import { useEffect, type ReactNode } from "react";
 
 function Protected({
   children,
@@ -28,6 +31,11 @@ function Protected({
 }
 
 export default function App() {
+  const appName = useAppSelector((s) => s.settings.appName);
+  useEffect(() => {
+    document.title = appName;
+  }, [appName]);
+
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
@@ -41,6 +49,7 @@ export default function App() {
         <Route path="/" element={<DashboardPage />} />
         <Route path="/quizzes/:id" element={<TakeQuizPage />} />
         <Route path="/history" element={<HistoryPage />} />
+        <Route path="/notifications" element={<NotificationsPage />} />
         <Route
           path="/admin"
           element={
@@ -62,6 +71,14 @@ export default function App() {
           element={
             <Protected adminOnly>
               <AdminUsersPage />
+            </Protected>
+          }
+        />
+        <Route
+          path="/admin/settings"
+          element={
+            <Protected adminOnly>
+              <SettingsPage />
             </Protected>
           }
         />

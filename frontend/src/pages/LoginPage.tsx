@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth';
+import { useAppSelector } from '../hooks';
 
 export default function LoginPage() {
   const { user, login, register } = useAuth();
+  const appName = useAppSelector((s) => s.settings.appName);
   const navigate = useNavigate();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
@@ -44,7 +46,7 @@ export default function LoginPage() {
             🧠
           </div>
           <h1 className="mt-4 bg-gradient-to-r from-brand-600 to-accent-500 bg-clip-text text-3xl font-extrabold text-transparent">
-            QuizApp
+            {appName}
           </h1>
           <p className="text-sm font-semibold text-slate-500">
             {mode === 'login' ? 'Sign in to take quizzes 🎯' : 'Create an account ✨'}
@@ -53,8 +55,9 @@ export default function LoginPage() {
 
         <form onSubmit={onSubmit} className="card animate-pop space-y-4">
           <div>
-            <label className="label">Username</label>
+            <label htmlFor="login-username" className="label">Username</label>
             <input
+              id="login-username"
               className="input"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
@@ -65,8 +68,9 @@ export default function LoginPage() {
 
           {mode === 'register' && (
             <div>
-              <label className="label">Email (optional)</label>
+              <label htmlFor="login-email" className="label">Email (optional)</label>
               <input
+                id="login-email"
                 className="input"
                 type="email"
                 value={email}
@@ -76,8 +80,9 @@ export default function LoginPage() {
           )}
 
           <div>
-            <label className="label">Password</label>
+            <label htmlFor="login-password" className="label">Password</label>
             <input
+              id="login-password"
               className="input"
               type="password"
               value={password}

@@ -146,8 +146,9 @@ export default function QuizEditorPage() {
       <div className="card mb-6 space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="label">Title</label>
+            <label htmlFor="quiz-title" className="label">Title</label>
             <input
+              id="quiz-title"
               className="input"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -155,8 +156,9 @@ export default function QuizEditorPage() {
             />
           </div>
           <div>
-            <label className="label">Topic</label>
+            <label htmlFor="quiz-topic" className="label">Topic</label>
             <input
+              id="quiz-topic"
               className="input"
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
@@ -177,8 +179,9 @@ export default function QuizEditorPage() {
           </div>
         </div>
         <div className="sm:w-1/2">
-          <label className="label">Time limit (minutes)</label>
+          <label htmlFor="quiz-time-limit" className="label">Time limit (minutes)</label>
           <input
+            id="quiz-time-limit"
             className="input"
             type="number"
             min={0}
@@ -191,8 +194,9 @@ export default function QuizEditorPage() {
           </p>
         </div>
         <div>
-          <label className="label">Description</label>
+          <label htmlFor="quiz-description" className="label">Description</label>
           <textarea
+            id="quiz-description"
             className="input"
             rows={2}
             value={description}

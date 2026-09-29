@@ -233,8 +233,8 @@ export default function AdminUsersPage() {
       return <p className="text-red-600">{error}</p>;
     }
     return (
-      <div className="overflow-hidden rounded-3xl border border-white/70 bg-white/80 shadow-card backdrop-blur-sm">
-        <div className="bg-gradient-to-r from-brand-50 to-accent-400/10 px-5 py-3 text-sm font-bold text-slate-500">
+      <div className="overflow-hidden rounded-lg border border-slate-100 bg-white shadow-card">
+        <div className="bg-slate-50 px-5 py-3 text-sm font-bold text-slate-500">
           {users.length} user{users.length === 1 ? '' : 's'}
         </div>
         <ul className="divide-y divide-slate-100">

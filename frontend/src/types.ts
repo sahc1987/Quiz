@@ -17,6 +17,8 @@ export interface QuizSummary {
   created_at: string;
   question_count: number;
   assignee_count?: number; // present in the admin list only
+  assigned_at?: string; // learner list only
+  due_at?: string | null; // learner list only
 }
 
 export interface Option {
@@ -60,6 +62,7 @@ export interface Attempt {
   id: number;
   quiz_id: number;
   quiz_title: string;
+  quiz_topic: string;
   score: number;
   total: number;
   time_taken_seconds: number | null;
@@ -84,4 +87,33 @@ export interface DraftOption {
 export interface DraftQuestion {
   text: string;
   options: DraftOption[];
+}
+
+export type NotificationType =
+  | 'assigned'
+  | 'due_soon'
+  | 'overdue'
+  | 'due_changed'
+  | 'unassigned'
+  | 'quiz_deleted'
+  | 'low_score'
+  | 'admin_completed'
+  | 'admin_overdue';
+
+export interface AppNotification {
+  id: number;
+  type: NotificationType;
+  quiz_id: number | null;
+  data: {
+    quizTitle?: string;
+    dueAt?: string | null;
+    previousDueAt?: string | null;
+    username?: string;
+    userId?: number;
+    score?: number;
+    total?: number;
+    late?: boolean;
+  };
+  read_at: string | null;
+  created_at: string;
 }
